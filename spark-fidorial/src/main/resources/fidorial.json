@@ -1,0 +1,11 @@
+{
+  "id": "spark",
+  "name": "spark",
+  "version": "${pluginVersion}",
+  "main": "me.lucko.spark.fidorial.FidorialSparkPlugin",
+  "authors": [
+    "lucko",
+    "contributors"
+  ],
+  "depends": []
+}

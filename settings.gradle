@@ -16,6 +16,6 @@ include (
         'spark-minestom',
         'spark-nukkit',
         'spark-sponge7',
-        'spark-velocity4',
+        'spark-fidorial',
         'spark-waterdog',
 )
