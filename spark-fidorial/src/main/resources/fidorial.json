@@ -7,5 +7,12 @@
     "lucko",
     "contributors"
   ],
-  "depends": []
+  "depends": [],
+  "permissions": {
+    "spark.*": {
+      "description": "Acces complet a spark",
+      "operator": "TRUE",
+      "regular": "FALSE"
+    }
+  }
 }

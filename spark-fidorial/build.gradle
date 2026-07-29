@@ -8,12 +8,15 @@ tasks.withType(JavaCompile).configureEach {
 
 repositories {
     maven { url 'https://repo.euphyllia.moe/repository/maven-public/' }
+    maven {
+        url "https://libraries.minecraft.net"
+    }
 }
 
 dependencies {
     implementation "me.lucko:spark-common:${project.baseVersion}-SNAPSHOT"
 
-    compileOnly 'fr.euphyllia.fidorial:fidorial-api:0.1.0-SNAPSHOT'
+    compileOnly "fr.fidorial:fidorial-api:0.1.0-SNAPSHOT"
 }
 
 processResources {

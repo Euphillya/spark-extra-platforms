@@ -29,7 +29,7 @@ import java.util.UUID;
 
 public class FidorialCommandSender extends AbstractCommandSender<CommandSender> {
 
-    public FidorialCommandSender(CommandSender delegate) {
+    public FidorialCommandSender(final CommandSender delegate) {
         super(delegate);
     }
 
@@ -40,20 +40,20 @@ public class FidorialCommandSender extends AbstractCommandSender<CommandSender> 
 
     @Override
     public UUID getUniqueId() {
-        if (this.delegate instanceof Player player) {
+        if (this.delegate instanceof final Player player) {
             return player.uuid();
         }
         return null;
     }
 
     @Override
-    public void sendMessage(Component message) {
+    public void sendMessage(final Component message) {
         this.delegate.sendMessage(message);
     }
 
     @Override
-    public boolean hasPermission(String permission) {
-        if (this.delegate.isConsole()) {
+    public boolean hasPermission(final String permission) {
+        if (this.delegate.isOperator()) {
             return true;
         }
         return this.delegate.hasPermission(permission);

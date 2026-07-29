@@ -22,6 +22,7 @@ package me.lucko.spark.fidorial;
 
 import fr.fidorial.Server;
 import fr.fidorial.command.CommandSender;
+import fr.fidorial.entity.Player;
 import fr.fidorial.plugin.Plugin;
 import fr.fidorial.plugin.PluginContext;
 import fr.fidorial.plugin.PluginMeta;
@@ -55,6 +56,7 @@ public class FidorialSparkPlugin implements Plugin, SparkPlugin {
     /** Must match the region ticking thread names used by the Fidorial server. */
     private static final String REGION_THREAD_REGEX = "^fidorial-region-worker-\\d+$";
     private static final String COMMAND_NAME = "spark";
+    private static final Set<String> COMMAND_ALIASES = Set.of("sparkf");
 
     private final ScheduledExecutorService scheduler =
             Executors.newScheduledThreadPool(2, new SparkThreadFactory("spark-fidorial", true));
@@ -64,13 +66,10 @@ public class FidorialSparkPlugin implements Plugin, SparkPlugin {
     private ComponentLogger logger;
     private Path dataDirectory;
     private String version;
-
     private SparkPlatform platform;
 
-    // Fidorial plugin lifecycle
-
     @Override
-    public void onLoad(PluginContext context) {
+    public void onLoad(final PluginContext context) {
         this.server = context.server();
         this.logger = context.logger();
         this.dataDirectory = context.dataFolder();
@@ -81,22 +80,39 @@ public class FidorialSparkPlugin implements Plugin, SparkPlugin {
     public void onEnable() {
         this.platform = new SparkPlatform(this);
         this.platform.enable();
-        this.server.commands().register(COMMAND_NAME, (sender, label, args) ->
-                this.platform.executeCommand(new FidorialCommandSender(sender), args));
+
+        this.server.commands().register(
+                FidorialSparkCommand.create(this.platform, COMMAND_NAME, this.scheduler),
+                COMMAND_ALIASES
+        );
+        refreshCommands();
+
         this.logger.info("spark enabled - use /{} to profile the server", COMMAND_NAME);
     }
 
     @Override
     public void onDisable() {
-        this.server.commands().unregister(COMMAND_NAME);
+        if (this.server != null) {
+            this.server.commands().unregister(COMMAND_NAME);
+            for (final String alias : COMMAND_ALIASES) {
+                this.server.commands().unregister(alias);
+            }
+            refreshCommands();
+        }
+
         if (this.platform != null) {
             this.platform.disable();
             this.platform = null;
         }
+
         this.scheduler.shutdown();
     }
 
-    // spark plugin
+    private void refreshCommands() {
+        for (final Player player : this.server.onlinePlayers()) {
+            player.refreshCommands();
+        }
+    }
 
     @Override
     public String getVersion() {
@@ -115,17 +131,17 @@ public class FidorialSparkPlugin implements Plugin, SparkPlugin {
 
     @Override
     public Stream<FidorialCommandSender> getCommandSenders() {
-        Stream<? extends CommandSender> players = this.server.onlinePlayers().stream();
+        final Stream<? extends CommandSender> players = this.server.onlinePlayers().stream();
         return players.map(FidorialCommandSender::new);
     }
 
     @Override
-    public void executeAsync(Runnable task) {
+    public void executeAsync(final Runnable task) {
         this.scheduler.execute(task);
     }
 
     @Override
-    public void log(Level level, String msg) {
+    public void log(final Level level, final String msg) {
         if (level.intValue() >= Level.SEVERE.intValue()) {
             this.logger.error(msg);
         } else if (level.intValue() >= Level.WARNING.intValue()) {
@@ -136,7 +152,7 @@ public class FidorialSparkPlugin implements Plugin, SparkPlugin {
     }
 
     @Override
-    public void log(Level level, String msg, Throwable throwable) {
+    public void log(final Level level, final String msg, final Throwable throwable) {
         if (level.intValue() >= Level.SEVERE.intValue()) {
             this.logger.error(msg, throwable);
         } else if (level.intValue() >= Level.WARNING.intValue()) {
@@ -178,7 +194,7 @@ public class FidorialSparkPlugin implements Plugin, SparkPlugin {
     }
 
     @Override
-    public void registerApi(Spark api) {
+    public void registerApi(final Spark api) {
         this.server.services().register(Spark.class, api, this);
     }
 }
