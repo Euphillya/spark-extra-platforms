@@ -36,12 +36,14 @@ import me.lucko.spark.common.sampler.source.ClassSourceLookup;
 import me.lucko.spark.common.sampler.source.SourceMetadata;
 import me.lucko.spark.common.util.SparkThreadFactory;
 import net.kyori.adventure.text.logger.slf4j.ComponentLogger;
+import org.jspecify.annotations.Nullable;
 
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.stream.Stream;
 
@@ -57,58 +59,91 @@ public class FidorialSparkPlugin implements Plugin, SparkPlugin {
     private static final String REGION_THREAD_REGEX = "^fidorial-region-worker-\\d+$";
     private static final String COMMAND_NAME = "spark";
     private static final Set<String> COMMAND_ALIASES = Set.of("sparkf");
+    private static final long SCHEDULER_TERMINATION_SECONDS = 5L;
 
     private final ScheduledExecutorService scheduler =
             Executors.newScheduledThreadPool(2, new SparkThreadFactory("spark-fidorial", true));
     private final ThreadDumper gameThreadDumper = new ThreadDumper.Regex(Set.of(REGION_THREAD_REGEX));
 
-    private Server server;
-    private ComponentLogger logger;
-    private Path dataDirectory;
-    private String version;
-    private SparkPlatform platform;
+    private @Nullable Server server;
+    private @Nullable ComponentLogger logger;
+    private @Nullable Path dataDirectory;
+    private @Nullable PluginMeta meta;
+    private @Nullable SparkPlatform platform;
 
     @Override
     public void onLoad(final PluginContext context) {
         this.server = context.server();
         this.logger = context.logger();
         this.dataDirectory = context.dataFolder();
-        this.version = context.meta().version();
+        this.meta = context.meta();
     }
 
     @Override
     public void onEnable() {
-        this.platform = new SparkPlatform(this);
-        this.platform.enable();
+        final SparkPlatform platform = new SparkPlatform(this);
+        platform.enable();
+        this.platform = platform;
 
-        this.server.commands().register(
-                FidorialSparkCommand.create(this.platform, COMMAND_NAME, this.scheduler),
-                COMMAND_ALIASES
-        );
-        refreshCommands();
+        try {
+            this.server.commands().register(
+                    this.meta,
+                    FidorialSparkCommand.create(platform, COMMAND_NAME, this.scheduler),
+                    COMMAND_ALIASES
+            );
+            refreshCommands();
+        } catch (final Throwable t) {
+            shutdownPlatform();
+            throw t;
+        }
 
         this.logger.info("spark enabled - use /{} to profile the server", COMMAND_NAME);
     }
 
     @Override
     public void onDisable() {
-        if (this.server != null) {
-            this.server.commands().unregister(COMMAND_NAME);
-            for (final String alias : COMMAND_ALIASES) {
-                this.server.commands().unregister(alias);
+        try {
+            if (this.server != null && this.meta != null) {
+                this.server.commands().unregisterNamespace(this.meta);
+                refreshCommands();
             }
-            refreshCommands();
+        } catch (final Throwable t) {
+            log(Level.WARNING, "Could not unregister spark commands", t);
         }
 
-        if (this.platform != null) {
-            this.platform.disable();
-            this.platform = null;
-        }
+        shutdownPlatform();
+        shutdownScheduler();
+    }
 
+    private void shutdownPlatform() {
+        final SparkPlatform platform = this.platform;
+        if (platform == null) {
+            return;
+        }
+        this.platform = null;
+        try {
+            platform.disable();
+        } catch (final Throwable t) {
+            log(Level.SEVERE, "Error while disabling the spark platform", t);
+        }
+    }
+
+    private void shutdownScheduler() {
         this.scheduler.shutdown();
+        try {
+            if (!this.scheduler.awaitTermination(SCHEDULER_TERMINATION_SECONDS, TimeUnit.SECONDS)) {
+                this.scheduler.shutdownNow();
+            }
+        } catch (final InterruptedException e) {
+            this.scheduler.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
     }
 
     private void refreshCommands() {
+        if (this.server == null) {
+            return;
+        }
         for (final Player player : this.server.onlinePlayers()) {
             player.refreshCommands();
         }
@@ -116,7 +151,7 @@ public class FidorialSparkPlugin implements Plugin, SparkPlugin {
 
     @Override
     public String getVersion() {
-        return this.version;
+        return this.meta.version();
     }
 
     @Override
@@ -142,6 +177,10 @@ public class FidorialSparkPlugin implements Plugin, SparkPlugin {
 
     @Override
     public void log(final Level level, final String msg) {
+        if (this.logger == null) {
+            return;
+        }
+
         if (level.intValue() >= Level.SEVERE.intValue()) {
             this.logger.error(msg);
         } else if (level.intValue() >= Level.WARNING.intValue()) {
@@ -153,6 +192,10 @@ public class FidorialSparkPlugin implements Plugin, SparkPlugin {
 
     @Override
     public void log(final Level level, final String msg, final Throwable throwable) {
+        if (this.logger == null) {
+            return;
+        }
+
         if (level.intValue() >= Level.SEVERE.intValue()) {
             this.logger.error(msg, throwable);
         } else if (level.intValue() >= Level.WARNING.intValue()) {
