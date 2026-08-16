@@ -67,9 +67,11 @@ public class FidorialSparkPlugin implements Plugin, SparkPlugin {
     private Path dataDirectory;
     private String version;
     private SparkPlatform platform;
+    private PluginContext context;
 
     @Override
     public void onLoad(final PluginContext context) {
+        this.context = context;
         this.server = context.server();
         this.logger = context.logger();
         this.dataDirectory = context.dataFolder();
@@ -82,6 +84,7 @@ public class FidorialSparkPlugin implements Plugin, SparkPlugin {
         this.platform.enable();
 
         this.server.commands().register(
+                context.meta(),
                 FidorialSparkCommand.create(this.platform, COMMAND_NAME, this.scheduler),
                 COMMAND_ALIASES
         );
@@ -93,10 +96,7 @@ public class FidorialSparkPlugin implements Plugin, SparkPlugin {
     @Override
     public void onDisable() {
         if (this.server != null) {
-            this.server.commands().unregister(COMMAND_NAME);
-            for (final String alias : COMMAND_ALIASES) {
-                this.server.commands().unregister(alias);
-            }
+            this.server.commands().unregisterNamespace(context.meta());
             refreshCommands();
         }
 
